@@ -1,0 +1,227 @@
+Here is how the configuration works.
+
+## 1. Global settings
+
+At the beginning of `config.toml`, you have:
+
+```toml
+[settings]
+period_hours = 72
+max_results = 10
+output_file = "events.html"
+database_file = "events.sqlite"
+request_timeout_ms = 15000
+user_agent = "RecentEventsCollector/1.0 (personal use)"
+```
+
+Description:
+
+| Parameter | Meaning |
+|---|---|
+| `period_hours` | Default collection period in hours |
+| `max_results` | Default maximum results per source |
+| `output_file` | Name of generated HTML file |
+| `database_file` | SQLite database filename |
+| `request_timeout_ms` | HTTP request timeout in milliseconds |
+| `user_agent` | HTTP identification string |
+
+**Important:** `period_hours` and `max_results` are now defaults. Each source can override them.
+
+## 2. Configure individual sources
+
+Every source starts with:
+
+```toml
+[[sources]]
+```
+
+For example:
+
+```toml
+[[sources]]
+name = "david sharp"
+url = "https://www.youtube.com/@DavidSharp-eu1on"
+type = "youtube"
+enabled = true
+period_hours = 72
+max_results = 10
+```
+
+Parameters:
+
+- `name`: A descriptive name for the source.
+- `url`: Website, RSS feed, or YouTube channel URL.
+- `type`: Source type: `rss`, `html`, or `youtube`.
+- `enabled`: `true` means collect; `false` means skip.
+- `period_hours`: How far back to collect events.
+- `max_results`: Maximum number of matching events from this source.
+
+For example, `period_hours = 168` means seven days.
+
+## 3. Configure filters for each source
+
+After the source definition, configure its filters:
+
+```toml
+[sources.filters]
+include_title = ["technology", "AI", "Microsoft"]
+include_content = ["software", "development"]
+include_title_all = []
+include_content_all = []
+exclude_keywords = ["advertisement", "sponsored"]
+```
+
+There are five filter parameters:
+
+| Parameter | Meaning |
+|---|---|
+| `include_title` | Accept if the title contains at least one listed word |
+| `include_content` | Accept if the description contains at least one listed word |
+| `include_title_all` | Accept only if the title contains every listed word |
+| `include_content_all` | Accept only if the description contains every listed word |
+| `exclude_keywords` | Reject if the title or description contains any listed word |
+
+Matching is case-insensitive.
+
+For example:
+
+```toml
+include_title = ["AI", "technology"]
+```
+
+This accepts a title containing either `AI` or `technology`.
+
+But:
+
+```toml
+include_title_all = ["AI", "Microsoft"]
+```
+
+requires both words to appear in the title.
+
+**Important:** If both `include_title` and `include_content` are populated, an item must pass both conditions.
+
+Empty lists mean no restriction.
+
+## 4. Example with two YouTube channels
+
+Here is an example using your existing channels:
+
+```toml
+[settings]
+period_hours = 72
+max_results = 10
+output_file = "events.html"
+database_file = "events.sqlite"
+request_timeout_ms = 15000
+user_agent = "RecentEventsCollector/1.0 (personal use)"
+
+
+[[sources]]
+name = "david sharp"
+url = "https://www.youtube.com/@DavidSharp-eu1on"
+type = "youtube"
+enabled = true
+period_hours = 48
+max_results = 15
+
+[sources.filters]
+include_title = ["AI", "technology", "Microsoft"]
+include_content = []
+include_title_all = []
+include_content_all = []
+exclude_keywords = ["advertisement", "sponsored", "shorts"]
+
+
+[[sources]]
+name = "i gryanul grem"
+url = "https://www.youtube.com/@i_gryanul_grem"
+type = "youtube"
+enabled = true
+period_hours = 168
+max_results = 5
+
+[sources.filters]
+include_title = []
+include_content = []
+include_title_all = []
+include_content_all = []
+exclude_keywords = []
+
+
+[[sources]]
+name = "Example RSS"
+url = "https://example.com/feed.xml"
+type = "rss"
+enabled = false
+period_hours = 24
+max_results = 20
+
+[sources.filters]
+include_title = []
+include_content = []
+include_title_all = []
+include_content_all = []
+exclude_keywords = []
+```
+
+In this example:
+
+| Source | Period | Maximum events |
+|---|---:|---:|
+| david sharp | 48 hours | 15 |
+| i gryanul grem | 168 hours | 5 |
+| Example RSS | 24 hours | 20 (disabled) |
+
+Each source has independent collection limits and filters.
+
+## 5. Available source types
+
+You can configure three types:
+
+**RSS:**
+
+```toml
+type = "rss"
+url = "https://example.com/feed.xml"
+```
+
+**YouTube:**
+
+```toml
+type = "youtube"
+url = "https://www.youtube.com/@channelname"
+```
+
+You can also use a YouTube channel ID URL or its official RSS feed URL.
+
+**Ordinary HTML website:**
+
+```toml
+type = "html"
+url = "https://example.com/news"
+crawl_depth = 0
+max_pages = 10
+article_selector = "article"
+title_selector = "h1"
+content_selector = "article"
+date_selector = "time[datetime]"
+link_selector = "a[href]"
+```
+
+For HTML sources, selectors depend on the website's structure. With `crawl_depth = 0`, the application reads only the specified page.
+
+## 6. How to run after changing configuration
+
+You only need to edit `config.toml` and run:
+cd /d D:\recent-events-typescript
+npm start
+
+
+You do not need `npm run build` after changing only `config.toml`. Rebuild when you modify TypeScript source code.
+
+Your `run.bat` can continue to delete the previous output, run the collector, and open the generated HTML file.
+
+---
+
+**One important distinction:** `max_results` applies separately to each source, after the date and keyword filters. Therefore, if you have three enabled sources with limits of 10, 15, and 5, the HTML file can contain up to 30 events in total (before duplicate URLs are removed).

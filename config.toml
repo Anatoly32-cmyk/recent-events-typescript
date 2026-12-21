@@ -1,0 +1,90 @@
+[settings]
+period_hours = 72
+max_results = 10
+output_file = "events.html"
+database_file = "events.sqlite"
+request_timeout_ms = 15000
+user_agent = "RecentEventsCollector/1.0 (personal use)"
+
+
+[[sources]]
+name = "david sharp"
+url = "https://www.youtube.com/@DavidSharp-eu1on"
+type = "youtube"
+enabled = true
+period_hours = 24
+max_results = 4
+
+[sources.filters]
+include_title = []
+include_content = []
+include_title_all = []
+include_content_all = []
+exclude_keywords = []
+
+
+[[sources]]
+name = "jevoiy gvozde"
+url = "https://www.youtube.com/@zhivoygvozd"
+type = "youtube"
+enabled = true
+period_hours = 24
+max_results = 10
+
+
+# RSS or Atom feed. YouTube channel RSS feeds can be configured the same way.
+[sources.filters]
+#include_title = ["technology", "AI", "Microsoft"]
+#include_content = ["software", "development"]
+include_title_all = []
+include_content_all = []
+exclude_keywords = ["advertisement", "sponsored"]
+
+[[sources]]
+name = ">yakutenko siance"
+url = "https://www.youtube.com/@irina_yakutenko"
+type = "youtube"
+enabled = true
+period_hours = 72
+max_results = 5
+
+[sources.filters]
+include_title = []
+include_content = []
+include_title_all = []
+include_content_all = []
+exclude_keywords = []
+
+
+[[sources]]
+name = "i gryanul grem"
+url = "https://www.youtube.com/@i_gryanul_grem"
+type = "youtube"
+enabled = true
+period_hours = 24
+max_results = 5
+
+[sources.filters]
+include_title = []
+include_content = []
+include_title_all = []
+include_content_all = []
+exclude_keywords = ["Зеленский", "Фёдоров", "Путин", "НАТО"]
+
+
+# Replace CHANNEL_ID with the ID of a YouTube channel.
+# This uses the channel's official RSS feed; it does not search YouTube recommendations.
+[[sources]]
+name = "YouTube Channel"
+url = "https://www.youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID"
+type = "youtube"
+enabled = false
+period_hours = 20
+max_results = 20
+
+[sources.filters]
+include_title = ["AI", "technology"]
+include_content = []
+include_title_all = []
+include_content_all = []
+exclude_keywords = ["shorts"]
