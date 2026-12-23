@@ -7,7 +7,12 @@ function escapeHtml(value: string): string {
   })[ch]!);
 }
 
-export async function generateHtml(events: EventItem[], outputPath: string, periodHours: number): Promise<void> {
+export async function generateHtml(
+  events: EventItem[],
+  outputPath: string,
+  periodHours: number,
+  sourceOrder: string[] = []
+): Promise<void> {
   const groups = new Map<string, EventItem[]>();
   for (const event of events) {
     const group = groups.get(event.sourceName) ?? [];
@@ -15,7 +20,17 @@ export async function generateHtml(events: EventItem[], outputPath: string, peri
     groups.set(event.sourceName, group);
   }
 
-  const sections = [...groups.entries()].map(([source, items]) => `
+  const orderedEntries: [string, EventItem[]][] = [];
+  for (const name of sourceOrder) {
+    const items = groups.get(name);
+    if (items) {
+      orderedEntries.push([name, items]);
+      groups.delete(name);
+    }
+  }
+  orderedEntries.push(...groups.entries());
+
+  const sections = orderedEntries.map(([source, items]) => `
     <section aria-labelledby="source-${escapeHtml(source.replace(/[^a-z0-9]+/gi, "-"))}">
       <h2 id="source-${escapeHtml(source.replace(/[^a-z0-9]+/gi, "-"))}">${escapeHtml(source)}</h2>
       <ol>

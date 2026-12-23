@@ -53,7 +53,10 @@ async function main(): Promise<void> {
       config.settings.period_hours,
       ...config.sources.filter(source => source.enabled).map(source => source.period_hours ?? config.settings.period_hours)
     );
-    await generateHtml(sorted, config.settings.output_file, displayPeriodHours);
+    const sourceOrder = config.sources
+      .filter(source => source.enabled)
+      .map(source => source.name);
+    await generateHtml(sorted, config.settings.output_file, displayPeriodHours, sourceOrder);
     console.log(`Done. ${sorted.length} events written to ${config.settings.output_file}`);
   } finally {
     db.close();
