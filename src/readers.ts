@@ -131,6 +131,76 @@ export async function readYouTube(source: SourceConfig, settings: AppSettings): 
   return readRss({ ...source, url: feedUrl }, settings);
 }
 
+function extractMetaContent(html: string, itemprop: string): string | undefined {
+  const tagRegex = new RegExp(`<meta\\b[^>]*itemprop=["']${itemprop}["'][^>]*>`, "i");
+  const tag = html.match(tagRegex)?.[0];
+  return tag?.match(/content=["']([^"']+)["']/i)?.[1];
+}
+
+function extractPlayerResponseSlice(html: string): string {
+  const match = html.match(/(?:var\s+ytInitialPlayerResponse|window\[["']ytInitialPlayerResponse["']\])\s*=\s*/);
+  if (!match || match.index === undefined) return "";
+  const start = match.index;
+  const scriptEnd = html.indexOf("</script>", start);
+  const dataStart = html.indexOf("var ytInitialData = ", start);
+  const candidates = [scriptEnd, dataStart].filter(idx => idx !== -1);
+  const end = candidates.length ? Math.min(...candidates) : html.length;
+  return html.slice(start, end);
+}
+
+/**
+ * Detect whether a YouTube watch page represents a scheduled/upcoming
+ * livestream or premiere that has not started yet.
+ */
+export function isUpcomingYouTubeHtml(html: string, now: Date = new Date()): boolean {
+  const player = extractPlayerResponseSlice(html);
+
+  if (player && /"isUpcoming"\s*:\s*true\b/.test(player)) {
+    return true;
+  }
+
+  const liveDetailsMatch = player.match(/"liveBroadcastDetails"\s*:\s*\{[^}]*\}/);
+  const startTimestamp = liveDetailsMatch?.[0].match(/"startTimestamp"\s*:\s*"([^"]+)"/)?.[1];
+  if (startTimestamp) {
+    const startDate = validDate(startTimestamp);
+    if (startDate && startDate > now) return true;
+  }
+
+  const metaStart = extractMetaContent(html, "startDate");
+  if (metaStart) {
+    const startDate = validDate(metaStart);
+    if (startDate && startDate > now) return true;
+  }
+
+  if (player && /"playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"LIVE_STREAM_OFFLINE"/.test(player)) {
+    const metaEnd = extractMetaContent(html, "endDate");
+    if (!metaEnd) return true;
+  }
+
+  return false;
+}
+
+export async function isUpcomingYouTubeVideo(
+  videoUrl: string,
+  settings: AppSettings,
+  now: Date = new Date()
+): Promise<boolean> {
+  try {
+    const parsed = new URL(videoUrl);
+    if (!["www.youtube.com", "youtube.com", "m.youtube.com"].includes(parsed.hostname)) {
+      return false;
+    }
+    if (parsed.pathname !== "/watch" || !parsed.searchParams.get("v")) {
+      return false;
+    }
+    const html = await fetchText(videoUrl, settings);
+    return isUpcomingYouTubeHtml(html, now);
+  } catch (error) {
+    console.warn(`Could not check upcoming status for ${videoUrl}: ${(error as Error).message}`);
+    return false;
+  }
+}
+
 function extractDate(node: cheerio.Cheerio<any>, selector: string): Date | null {
   const match = node.find(selector).first();
   const value = match.attr("datetime") ?? match.attr("content") ?? match.text().trim();
