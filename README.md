@@ -4,7 +4,7 @@ Collects recent entries from configured RSS/Atom feeds, YouTube channel feeds, a
 
 ## Requirements
 
-- Node.js 26.x (the project uses better-sqlite3 13.x, which supports current Node versions)
+- Node.js 20+ (LTS recommended)
 - npm
 
 ## Install and run
@@ -23,7 +23,7 @@ For development without building:
 npm run dev
 
 
-The program writes `events.html` and an SQLite database, using the paths in `config.toml`.
+The program writes `events.html`, using the path in `config.toml`.
 
 ## Per-source collection limits
 
@@ -80,6 +80,6 @@ If `crawl_depth` is 1 or 2, the reader follows links only on the same hostname, 
 
 - RSS/Atom is the most reliable source type because it supplies dates and article URLs in a standard format.
 - A generic HTML page does not have a universal article format. Site-specific CSS selectors may be needed.
-- The SQLite database records collected URLs and metadata. The current HTML page contains only items matching the configured time window and filters.
+- The generated HTML page contains only items matching the configured time window and filters.
 - Run the program again whenever you want an updated list. Automatic hourly scheduling can be added separately.
 - Respect each website's terms of service and robots policies. Do not use this tool to bypass logins, paywalls, or access controls.

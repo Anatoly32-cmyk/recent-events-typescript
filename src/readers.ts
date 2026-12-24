@@ -126,9 +126,196 @@ async function resolveYouTubeFeedUrl(sourceUrl: string, settings: AppSettings): 
   return `https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`;
 }
 
-export async function readYouTube(source: SourceConfig, settings: AppSettings): Promise<EventItem[]> {
+const RELATIVE_UNIT_MS: Record<string, number> = {
+  s: 1000,
+  sec: 1000,
+  second: 1000,
+  seconds: 1000,
+  m: 60 * 1000,
+  min: 60 * 1000,
+  minute: 60 * 1000,
+  minutes: 60 * 1000,
+  h: 60 * 60 * 1000,
+  hr: 60 * 60 * 1000,
+  hour: 60 * 60 * 1000,
+  hours: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+  day: 24 * 60 * 60 * 1000,
+  days: 24 * 60 * 60 * 1000,
+  w: 7 * 24 * 60 * 60 * 1000,
+  wk: 7 * 24 * 60 * 60 * 1000,
+  week: 7 * 24 * 60 * 60 * 1000,
+  weeks: 7 * 24 * 60 * 60 * 1000,
+  mo: 30 * 24 * 60 * 60 * 1000,
+  month: 30 * 24 * 60 * 60 * 1000,
+  months: 30 * 24 * 60 * 60 * 1000,
+  y: 365 * 24 * 60 * 60 * 1000,
+  yr: 365 * 24 * 60 * 60 * 1000,
+  year: 365 * 24 * 60 * 60 * 1000,
+  years: 365 * 24 * 60 * 60 * 1000
+};
+
+export function parseRelativeYouTubeTime(text: string, now: Date = new Date()): Date | null {
+  const match = text.match(/(\d+)\s*(mo|seconds?|minutes?|hours?|days?|weeks?|months?|years?|sec|min|hr|wk|yr|s|m|h|d|w|y)\s+ago/i);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  const unitMs = RELATIVE_UNIT_MS[match[2].toLowerCase()];
+  if (!Number.isFinite(amount) || !unitMs) return null;
+  return new Date(now.getTime() - amount * unitMs);
+}
+
+/**
+ * Parse video items from a YouTube channel /videos or /streams tab page.
+ * Skips upcoming/scheduled livestreams and premieres based on tab metadata.
+ */
+export function parseYouTubeChannelTabHtml(
+  html: string,
+  sourceName: string,
+  now: Date = new Date()
+): EventItem[] {
+  const dataStr = html.match(/var ytInitialData = (\{.+?\});<\/script>/)?.[1];
+  if (!dataStr) return [];
+
+  let data: any;
+  try {
+    data = JSON.parse(dataStr);
+  } catch {
+    return [];
+  }
+
+  const tabs: any[] = data?.contents?.twoColumnBrowseResultsRenderer?.tabs ?? [];
+  const selectedTab = tabs.find(t => t?.tabRenderer?.selected) ?? tabs.find(t => t?.tabRenderer?.content?.richGridRenderer);
+  const contents: any[] = selectedTab?.tabRenderer?.content?.richGridRenderer?.contents ?? [];
+  const results: EventItem[] = [];
+
+  for (const entry of contents) {
+    const content = entry?.richItemRenderer?.content;
+    if (!content) continue;
+
+    const lvm = content.lockupViewModel;
+    if (lvm) {
+      const id = String(lvm.contentId ?? "").trim();
+      const title = String(lvm.metadata?.lockupMetadataViewModel?.title?.content ?? "").trim();
+      if (!id || !title) continue;
+
+      const badges: string[] = (lvm.contentImage?.thumbnailViewModel?.overlays ?? [])
+        .flatMap((o: any) => o?.thumbnailBottomOverlayViewModel?.badges ?? [])
+        .map((b: any) => String(b?.thumbnailBadgeViewModel?.text ?? ""))
+        .filter(Boolean);
+      const parts: string[] = (lvm.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows ?? [])
+        .flatMap((r: any) => r?.metadataParts ?? [])
+        .map((p: any) => String(p?.text?.content ?? ""))
+        .filter(Boolean);
+
+      const isUpcoming = badges.some(t => /\bupcoming\b/i.test(t))
+        || parts.some(t => /^scheduled for\b/i.test(t) || /\bwaiting\b/i.test(t));
+      if (isUpcoming) continue;
+
+      const isLiveNow = badges.some(t => /^\s*live\s*$/i.test(t))
+        || parts.some(t => /\bwatching\b/i.test(t));
+      let publishedAt: Date | null = isLiveNow ? new Date(now) : null;
+      if (!publishedAt) {
+        for (const part of parts) {
+          const parsed = parseRelativeYouTubeTime(part, now);
+          if (parsed) {
+            publishedAt = parsed;
+            break;
+          }
+        }
+      }
+      if (!publishedAt) continue;
+
+      results.push({
+        sourceName,
+        title,
+        url: `https://www.youtube.com/watch?v=${id}`,
+        description: "",
+        publishedAt,
+        upcomingChecked: true
+      });
+      continue;
+    }
+
+    const vr = content.videoRenderer;
+    if (vr) {
+      const id = String(vr.videoId ?? "").trim();
+      const title = String(
+        vr.title?.runs?.map((r: any) => r?.text ?? "").join("") ?? vr.title?.simpleText ?? ""
+      ).trim();
+      if (!id || !title) continue;
+
+      const overlayStyles: string[] = (vr.thumbnailOverlays ?? [])
+        .map((o: any) => String(o?.thumbnailOverlayTimeStatusRenderer?.style ?? ""))
+        .filter(Boolean);
+      if (vr.upcomingEventData || overlayStyles.some(s => s === "UPCOMING")) continue;
+
+      const timeText = String(vr.publishedTimeText?.simpleText ?? "");
+      const isLiveNow = overlayStyles.some(s => s === "LIVE")
+        || /\bwatching\b/i.test(String(vr.viewCountText?.runs?.map((r: any) => r?.text ?? "").join("") ?? ""));
+      const publishedAt = isLiveNow ? new Date(now) : parseRelativeYouTubeTime(timeText, now);
+      if (!publishedAt) continue;
+
+      results.push({
+        sourceName,
+        title,
+        url: `https://www.youtube.com/watch?v=${id}`,
+        description: String(vr.descriptionSnippet?.runs?.map((r: any) => r?.text ?? "").join("") ?? ""),
+        publishedAt,
+        upcomingChecked: true
+      });
+    }
+  }
+
+  return results;
+}
+
+async function readYouTubeChannelFallback(
+  source: SourceConfig,
+  feedUrl: string,
+  settings: AppSettings,
+  now: Date = new Date()
+): Promise<EventItem[]> {
+  const channelId = new URL(feedUrl).searchParams.get("channel_id");
+  if (!channelId) {
+    throw new Error(`Cannot derive YouTube channel ID from ${feedUrl}`);
+  }
+  const baseUrl = `https://www.youtube.com/channel/${channelId}`;
+  const seen = new Map<string, EventItem>();
+  let succeededTabs = 0;
+  let lastError: unknown;
+
+  for (const tab of ["videos", "streams"]) {
+    try {
+      const html = await fetchText(`${baseUrl}/${tab}`, settings);
+      const tabItems = parseYouTubeChannelTabHtml(html, source.name, now);
+      succeededTabs++;
+      for (const item of tabItems) {
+        if (!seen.has(item.url)) seen.set(item.url, item);
+      }
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  if (succeededTabs === 0) {
+    throw lastError instanceof Error ? lastError : new Error(`Could not read YouTube channel pages for ${source.name}`);
+  }
+
+  return [...seen.values()];
+}
+
+export async function readYouTube(
+  source: SourceConfig,
+  settings: AppSettings,
+  now: Date = new Date()
+): Promise<EventItem[]> {
   const feedUrl = await resolveYouTubeFeedUrl(source.url, settings);
-  return readRss({ ...source, url: feedUrl }, settings);
+  try {
+    return await readRss({ ...source, url: feedUrl }, settings);
+  } catch (error) {
+    console.warn(`YouTube RSS failed for ${source.name} (${(error as Error).message}); falling back to channel pages.`);
+    return await readYouTubeChannelFallback(source, feedUrl, settings, now);
+  }
 }
 
 function extractMetaContent(html: string, itemprop: string): string | undefined {

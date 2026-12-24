@@ -2,7 +2,6 @@
 period_hours = 72
 max_results = 10
 output_file = "events.html"
-database_file = "events.sqlite"
 request_timeout_ms = 15000
 user_agent = "RecentEventsCollector/1.0 (personal use)"
 

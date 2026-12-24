@@ -21,7 +21,6 @@ export async function loadConfig(path = "config.toml"): Promise<AppConfig> {
     period_hours: Number(raw.settings.period_hours ?? 48),
     max_results: Number(raw.settings.max_results ?? 100),
     output_file: String(raw.settings.output_file ?? "events.html"),
-    database_file: String(raw.settings.database_file ?? "events.sqlite"),
     request_timeout_ms: Number(raw.settings.request_timeout_ms ?? 15000),
     user_agent: String(raw.settings.user_agent ?? "RecentEventsCollector/1.0")
   };

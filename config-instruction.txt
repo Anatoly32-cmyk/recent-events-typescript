@@ -9,7 +9,6 @@ At the beginning of `config.toml`, you have:
 period_hours = 72
 max_results = 10
 output_file = "events.html"
-database_file = "events.sqlite"
 request_timeout_ms = 15000
 user_agent = "RecentEventsCollector/1.0 (personal use)"
 ```
@@ -21,7 +20,6 @@ Description:
 | `period_hours` | Default collection period in hours |
 | `max_results` | Default maximum results per source |
 | `output_file` | Name of generated HTML file |
-| `database_file` | SQLite database filename |
 | `request_timeout_ms` | HTTP request timeout in milliseconds |
 | `user_agent` | HTTP identification string |
 
@@ -112,7 +110,6 @@ Here is an example using your existing channels:
 period_hours = 72
 max_results = 10
 output_file = "events.html"
-database_file = "events.sqlite"
 request_timeout_ms = 15000
 user_agent = "RecentEventsCollector/1.0 (personal use)"
 

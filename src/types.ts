@@ -30,7 +30,6 @@ export interface AppSettings {
   period_hours: number;
   max_results: number;
   output_file: string;
-  database_file: string;
   request_timeout_ms: number;
   user_agent: string;
 }
@@ -46,4 +45,5 @@ export interface EventItem {
   url: string;
   description: string;
   publishedAt: Date;
+  upcomingChecked?: boolean;
 }

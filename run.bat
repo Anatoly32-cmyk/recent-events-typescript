@@ -1,7 +1,6 @@
 cd /d D:\recent-events-typescript
 
 if exist events.html del events.html
-if exist events.sqlite del events.sqlite
 
 echo Starting event collector...
 call npm start
